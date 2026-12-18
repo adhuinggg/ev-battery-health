@@ -105,11 +105,18 @@ def build_svg(readings: list[Reading], report: HealthReport) -> str:
                      f'text-anchor="end" fill="#555">predicted: {report.date_at_threshold:%b %Y}</text>')
 
     # ---- The measured readings: a line joining them, plus a dot for each ----
-    line = " ".join(f"{x_of(d):.1f},{y_of(s):.1f}" for d, s in points)
+    odd_days = {r.day for r in report.outliers}
+    good = [(d, s) for d, s in points if d not in odd_days]
+    line = " ".join(f"{x_of(d):.1f},{y_of(s):.1f}" for d, s in good)
     parts.append(f'<polyline points="{line}" fill="none" stroke="#2b7bba" stroke-width="1.5"/>')
     for d, s in points:
-        parts.append(f'<circle cx="{x_of(d):.1f}" cy="{y_of(s):.1f}" r="3.5" fill="#2b7bba">'
-                     f'<title>{d}: {s:.1f}%</title></circle>')   # <title> = hover tooltip
+        if d in odd_days:       # unusual readings: hollow red ring, not used in the fit
+            parts.append(f'<circle cx="{x_of(d):.1f}" cy="{y_of(s):.1f}" r="5" fill="none" '
+                         f'stroke="#d9534f" stroke-width="2"><title>{d}: {s:.1f}% (set aside as '
+                         f'unusual)</title></circle>')
+        else:
+            parts.append(f'<circle cx="{x_of(d):.1f}" cy="{y_of(s):.1f}" r="3.5" fill="#2b7bba">'
+                         f'<title>{d}: {s:.1f}%</title></circle>')   # <title> = hover tooltip
 
     # ---- Frame, title and axis names ----
     parts.append(f'<rect x="{LEFT}" y="{TOP}" width="{plot_w}" height="{plot_h}" fill="none" stroke="#999"/>')

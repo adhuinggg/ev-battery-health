@@ -56,6 +56,12 @@ def format_report(report) -> str:
     if report.loss_per_10k_km is not None:
         lines.append(f"    by distance    : {report.loss_per_10k_km:.2f} % per 10,000 km")
 
+    if report.outliers:
+        lines += ["", f"  Set aside {len(report.outliers)} unusual reading(s) - please double-check:"]
+        for r in report.outliers:
+            soh = r.capacity_kwh / report.rated_capacity_kwh * 100
+            lines.append(f"    {r.day}: {r.capacity_kwh:.2f} kWh ({soh:.1f} %)")
+
     lines += [
         "",
         "  Ageing curve fitted to your readings",

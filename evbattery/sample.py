@@ -24,6 +24,9 @@ MONTHS = 36                 # how many monthly readings to create (3 years)
 KM_PER_MONTH = 1_250        # typical driving distance per month
 START_DATE = date(2023, 12, 1)
 OUTPUT_FILE = Path("data") / "sample_battery_log.csv"
+# One deliberately bad reading, as happens in real logs (a battery measured on a
+# freezing morning looks smaller than it is). The tool should spot and set it aside.
+GLITCH_MONTH = 14
 # ---------------------------------------------------------------------------
 
 
@@ -57,6 +60,8 @@ def main() -> None:
             days_old = (reading_date - START_DATE).days
             odometer = month * KM_PER_MONTH + rng.randint(-150, 150) if month else 0
             capacity = RATED_CAPACITY_KWH if month == 0 else simulated_capacity(days_old, rng)
+            if month == GLITCH_MONTH:
+                capacity = round(capacity * 0.95, 2)    # a cold-morning reading 5 % too low
             writer.writerow([reading_date.isoformat(), max(odometer, 0), capacity])
 
     print(f"Wrote {MONTHS + 1} readings to {OUTPUT_FILE}")

@@ -69,6 +69,17 @@ class AnalyzeTests(unittest.TestCase):
         report = analyze(readings, rated_capacity_kwh=60)
         self.assertEqual(report.years_to_threshold, 0)
 
+    def test_glitch_is_set_aside_and_reported(self):
+        clean = steady_fade(years=4, percent_per_year=2.5)
+        glitchy = list(clean)
+        bad = glitchy[20]
+        glitchy[20] = Reading(bad.day, bad.odometer_km, bad.capacity_kwh - 4)   # sudden fake drop
+        report = analyze(glitchy, rated_capacity_kwh=60)
+        self.assertEqual([r.day for r in report.outliers], [bad.day])
+        self.assertEqual(report.reading_count, len(glitchy))
+        expected = analyze(clean, rated_capacity_kwh=60).years_to_threshold
+        self.assertAlmostEqual(report.years_to_threshold, expected, delta=0.05)
+
     def test_needs_two_readings(self):
         with self.assertRaises(BatteryDataError):
             analyze(steady_fade(years=0, percent_per_year=1))

@@ -4,7 +4,13 @@ import math
 import random
 import unittest
 
-from evbattery.model import DegradationModel, fit_degradation, forecast_range, solve_linear
+from evbattery.model import (
+    DegradationModel,
+    find_outliers,
+    fit_degradation,
+    forecast_range,
+    solve_linear,
+)
 
 
 def curve(c, a, b, ages, noise=0.0, seed=1):
@@ -58,6 +64,21 @@ class FitTests(unittest.TestCase):
         model = fit_degradation(ages, curve(100, 2.6, 0.9, ages, noise=0.4))
         self.assertAlmostEqual(model.years_until(80), DegradationModel(100, 2.6, 0.9, 0).years_until(80),
                                delta=1.5)
+
+
+class OutlierTests(unittest.TestCase):
+    def test_finds_the_glitch(self):
+        soh = curve(100, 2.6, 0.9, MONTHLY_4_YEARS, noise=0.3)
+        soh[20] -= 6                                   # one wild reading
+        self.assertEqual(find_outliers(MONTHLY_4_YEARS, soh), [20])
+
+    def test_clean_data_has_no_outliers(self):
+        soh = curve(100, 2.6, 0.9, MONTHLY_4_YEARS, noise=0.3)
+        self.assertEqual(find_outliers(MONTHLY_4_YEARS, soh), [])
+
+    def test_perfect_data_has_no_outliers(self):
+        soh = curve(100, 2.6, 0.9, MONTHLY_4_YEARS)
+        self.assertEqual(find_outliers(MONTHLY_4_YEARS, soh), [])
 
 
 class YearsUntilTests(unittest.TestCase):

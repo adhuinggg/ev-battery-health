@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from .data import BatteryDataError, Reading
-from .model import DegradationModel, fit_degradation, forecast_range
+from .model import DegradationModel, find_outliers, fit_degradation, forecast_range
 
 DAYS_PER_YEAR = 365.25
 MAX_FORECAST_YEARS = 100     # beyond this a prediction is meaningless (and dates overflow)
@@ -42,6 +42,7 @@ class HealthReport:
     rating: str
     model: DegradationModel                  # the fitted ageing curve
     date_range: tuple[date | None, date | None]   # (early, late) - 80 % likely range
+    outliers: list[Reading]                  # unusual readings left out of the analysis
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +106,18 @@ def analyze(
     ages = [(r.day - first.day).days / DAYS_PER_YEAR for r in readings]
     kms = [r.odometer_km for r in readings]
 
+    # Set aside readings that sit far from the overall curve (likely glitches),
+    # as long as enough good readings remain to work with.
+    outliers: list[Reading] = []
+    if len(readings) >= 6:
+        bad = set(find_outliers(ages, soh))
+        if bad and len(readings) - len(bad) >= 4:
+            outliers = [r for i, r in enumerate(readings) if i in bad]
+            keep = [i for i in range(len(readings)) if i not in bad]
+            readings = [readings[i] for i in keep]
+            soh, ages, kms = [soh[i] for i in keep], [ages[i] for i in keep], [kms[i] for i in keep]
+            last = readings[-1]
+
     # Single readings wobble, so "current health" is the median (middle value)
     # of the last 3 readings - one odd measurement can't throw it off.
     current_soh = statistics.median(soh[-3:])
@@ -156,7 +169,7 @@ def analyze(
         rated_capacity_kwh=rated,
         first_day=first.day,
         last_day=last.day,
-        reading_count=len(readings),
+        reading_count=len(readings) + len(outliers),
         current_soh=current_soh,
         current_capacity_kwh=rated * current_soh / 100,
         total_loss_percent=100 - current_soh,
@@ -170,4 +183,5 @@ def analyze(
         rating=health_rating(current_soh, threshold_percent),
         model=model,
         date_range=date_range,
+        outliers=outliers,
     )

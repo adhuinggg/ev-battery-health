@@ -27,7 +27,10 @@ from __future__ import annotations
 
 import math
 import random
+import statistics
 from dataclasses import dataclass
+
+MIN_SPREAD = 0.05     # smallest believable measurement scatter, in % points
 
 # Which shapes we try, as (uses sqrt term, uses linear term)
 SHAPES = [(True, True), (True, False), (False, True)]
@@ -136,6 +139,43 @@ def fit_degradation(ages: list[float], soh: list[float]) -> DegradationModel:
     model, sse = best
     rmse = math.sqrt(sse / len(soh))
     return DegradationModel(model.c, model.a, model.b, rmse)
+
+
+def outlier_scores(ages: list[float], soh: list[float], model: DegradationModel) -> list[float]:
+    """How unusual each reading is, as a "modified z-score".
+
+    The score counts how many *typical* distances a point is from the curve,
+    where "typical" is the median distance (MAD). Medians ignore extreme
+    values, so one wild reading can't hide by stretching the scale.
+    """
+    residuals = [y - model.health_at(t) for t, y in zip(ages, soh, strict=True)]
+    middle = statistics.median(residuals)
+    # Real measurements are never more precise than ~0.05 % points. Without this
+    # floor, near-perfect data has a tiny MAD and rounding errors look "huge".
+    mad = max(statistics.median(abs(r - middle) for r in residuals), MIN_SPREAD)
+    return [0.6745 * abs(r - middle) / mad for r in residuals]
+
+
+def find_outliers(ages: list[float], soh: list[float], cutoff: float = 3.5,
+                  max_fraction: float = 0.2) -> list[int]:
+    """Return the positions of readings that sit unusually far from the curve.
+
+    Removes the single worst reading, refits, and repeats while anything
+    scores above `cutoff` (3.5 is the textbook rule). Going one at a time
+    stops a big glitch from bending the curve and making good readings look
+    bad. At most `max_fraction` of the data can be set aside.
+    """
+    keep = list(range(len(ages)))
+    removed: list[int] = []
+    while len(removed) < max_fraction * len(ages) and len(keep) >= 5:
+        sub_ages = [ages[i] for i in keep]
+        sub_soh = [soh[i] for i in keep]
+        scores = outlier_scores(sub_ages, sub_soh, fit_degradation(sub_ages, sub_soh))
+        worst = max(range(len(keep)), key=lambda i: scores[i])
+        if scores[worst] <= cutoff:
+            break
+        removed.append(keep.pop(worst))
+    return sorted(removed)
 
 
 def forecast_range(
