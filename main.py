@@ -25,7 +25,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--threshold", type=float, default=80.0,
                         help="health %% that counts as worn out (default: 80)")
     parser.add_argument("--plot", action="store_true",
-                        help="also save a chart to output/battery_health.png (needs matplotlib)")
+                        help="also save a chart to output/battery_health.svg")
     return parser.parse_args(argv)
 
 
@@ -80,13 +80,9 @@ def main(argv=None) -> int:
     print(format_report(report))
 
     if args.plot:
-        try:
-            from plot import save_chart      # imported only when needed
-        except ImportError:
-            print("\nCharts need matplotlib. Install it with:  py -m pip install matplotlib")
-            return 1
+        from plot import save_chart          # imported only when a chart is wanted
         path = save_chart(readings, report)
-        print(f"\nChart saved to {path}")
+        print(f"\nChart saved to {path}  (open it in your web browser)")
     return 0      # 0 means "finished without errors" to the operating system
 
 
