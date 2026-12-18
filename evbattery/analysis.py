@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from .data import BatteryDataError, Reading
+from .model import DegradationModel, fit_degradation, forecast_range
 
 DAYS_PER_YEAR = 365.25
 MAX_FORECAST_YEARS = 100     # beyond this a prediction is meaningless (and dates overflow)
@@ -39,6 +40,8 @@ class HealthReport:
     date_at_threshold: date | None
     km_at_threshold: float | None
     rating: str
+    model: DegradationModel                  # the fitted ageing curve
+    date_range: tuple[date | None, date | None]   # (early, late) - 80 % likely range
 
 
 # ---------------------------------------------------------------------------
@@ -123,17 +126,31 @@ def analyze(
     km_rate = loss_rate(kms, soh)
     loss_per_10k_km = km_rate * 10_000 if km_rate is not None else None
 
-    # Prediction: how long until health falls to the threshold?
+    # Prediction: fit the ageing curve (see model.py) and find where it
+    # crosses the threshold. The range comes from bootstrapping.
+    model = fit_degradation(ages, soh)
+    now = ages[-1]
+
+    def to_date(age: float | None) -> date | None:
+        """Convert an age in years into a calendar date (None if too far away)."""
+        if age is None or age - now > MAX_FORECAST_YEARS:
+            return None
+        return first.day + timedelta(days=round(max(age, now) * DAYS_PER_YEAR))
+
     years_left = date_at = km_at = None
+    date_range: tuple[date | None, date | None] = (None, None)
     if current_soh <= threshold_percent:
         years_left, date_at = 0.0, last.day
-    elif recent_rate > 0 and (current_soh - threshold_percent) / recent_rate <= MAX_FORECAST_YEARS:
-        years_left = (current_soh - threshold_percent) / recent_rate
-        date_at = last.day + timedelta(days=round(years_left * DAYS_PER_YEAR))
-        total_years = ages[-1]
-        km_per_year = (last.odometer_km - first.odometer_km) / total_years if total_years else 0
-        if km_per_year > 0:                 # only if the car has actually been driven
-            km_at = last.odometer_km + km_per_year * years_left
+    else:
+        cross_age = model.years_until(threshold_percent)
+        date_at = to_date(cross_age)
+        if date_at is not None and cross_age is not None:
+            years_left = max(cross_age - now, 0.0)
+            early, late = forecast_range(ages, soh, model, threshold_percent)
+            date_range = (to_date(early), to_date(late))
+            km_per_year = (last.odometer_km - first.odometer_km) / now if now else 0
+            if km_per_year > 0:                 # only if the car has actually been driven
+                km_at = last.odometer_km + km_per_year * years_left
 
     return HealthReport(
         rated_capacity_kwh=rated,
@@ -151,4 +168,6 @@ def analyze(
         date_at_threshold=date_at,
         km_at_threshold=km_at,
         rating=health_rating(current_soh, threshold_percent),
+        model=model,
+        date_range=date_range,
     )

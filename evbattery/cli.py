@@ -56,6 +56,13 @@ def format_report(report) -> str:
     if report.loss_per_10k_km is not None:
         lines.append(f"    by distance    : {report.loss_per_10k_km:.2f} % per 10,000 km")
 
+    lines += [
+        "",
+        "  Ageing curve fitted to your readings",
+        f"    {report.model.describe()}",
+        f"    typical miss: +/- {report.model.rmse:.2f} % points",
+    ]
+
     lines += ["", f"  Outlook (worn-out line = {report.threshold_percent:.0f} % health)"]
     if report.years_to_threshold == 0:
         lines.append("    The battery is already at or below this level.")
@@ -64,6 +71,11 @@ def format_report(report) -> str:
     else:
         lines.append(f"    About {report.years_to_threshold:.1f} more years "
                      f"(around {report.date_at_threshold:%B %Y})")
+        early, late = report.date_range
+        if early and late:
+            lines.append(f"    likely between {early:%b %Y} and {late:%b %Y}")
+        elif early:
+            lines.append(f"    not before about {early:%b %Y}")
         if report.km_at_threshold is not None:
             lines.append(f"    at roughly {report.km_at_threshold:,.0f} km on the odometer")
         lines.append("    (estimate assumes your driving and charging habits stay the same)")
