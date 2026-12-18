@@ -1,0 +1,94 @@
+"""
+main.py - the command you run to get a battery health report.
+
+Examples (type these in a terminal, inside this folder):
+    py main.py data/sample_battery_log.csv --rated 60
+    py main.py my_log.csv --rated 75 --threshold 70
+    py main.py my_log.csv --rated 60 --plot          (also saves a chart)
+    py main.py --help                                (shows all options)
+"""
+
+import argparse
+import sys
+
+from battery_health import BatteryDataError, analyze, load_readings
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    """Describe the options the program accepts, then read what the user typed."""
+    parser = argparse.ArgumentParser(
+        description="Check how much an EV battery has worn out over time.",
+    )
+    parser.add_argument("csv_file", help="battery log CSV with columns: date, odometer_km, capacity_kwh")
+    parser.add_argument("--rated", type=float, default=None,
+                        help="battery capacity when new, in kWh (default: the first reading)")
+    parser.add_argument("--threshold", type=float, default=80.0,
+                        help="health %% that counts as worn out (default: 80)")
+    parser.add_argument("--plot", action="store_true",
+                        help="also save a chart to output/battery_health.png (needs matplotlib)")
+    return parser.parse_args(argv)
+
+
+def format_report(report) -> str:
+    """Turn the HealthReport numbers into friendly, readable text."""
+    lines = [
+        "",
+        "=" * 52,
+        "  EV BATTERY HEALTH REPORT",
+        "=" * 52,
+        f"  Data period      : {report.first_day} to {report.last_day} "
+        f"({report.reading_count} readings)",
+        f"  Capacity new     : {report.rated_capacity_kwh:.1f} kWh",
+        f"  Capacity now     : {report.current_capacity_kwh:.1f} kWh",
+        "",
+        f"  STATE OF HEALTH  : {report.current_soh:.1f} %",
+        f"  Rating           : {report.rating}",
+        f"  Worn so far      : {report.total_loss_percent:.1f} % of original capacity",
+        "",
+        "  Wear rate",
+        f"    average        : {report.loss_per_year:.2f} % per year",
+        f"    last 12 months : {report.recent_loss_per_year:.2f} % per year",
+    ]
+    if report.loss_per_10k_km is not None:
+        lines.append(f"    by distance    : {report.loss_per_10k_km:.2f} % per 10,000 km")
+
+    lines += ["", f"  Outlook (worn-out line = {report.threshold_percent:.0f} % health)"]
+    if report.years_to_threshold == 0:
+        lines.append("    The battery is already at or below this level.")
+    elif report.years_to_threshold is None:
+        lines.append("    No measurable wear yet, so no prediction can be made.")
+    else:
+        lines.append(f"    About {report.years_to_threshold:.1f} more years "
+                     f"(around {report.date_at_threshold:%B %Y})")
+        if report.km_at_threshold is not None:
+            lines.append(f"    at roughly {report.km_at_threshold:,.0f} km on the odometer")
+        lines.append("    (estimate assumes your driving and charging habits stay the same)")
+    lines.append("=" * 52)
+    return "\n".join(lines)
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    try:
+        readings = load_readings(args.csv_file)
+        report = analyze(readings, rated_capacity_kwh=args.rated, threshold_percent=args.threshold)
+    except BatteryDataError as error:
+        # Show a clear message instead of a scary Python error screen.
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+    print(format_report(report))
+
+    if args.plot:
+        try:
+            from plot import save_chart      # imported only when needed
+        except ImportError:
+            print("\nCharts need matplotlib. Install it with:  py -m pip install matplotlib")
+            return 1
+        path = save_chart(readings, report)
+        print(f"\nChart saved to {path}")
+    return 0      # 0 means "finished without errors" to the operating system
+
+
+if __name__ == "__main__":
+    sys.exit(main())
