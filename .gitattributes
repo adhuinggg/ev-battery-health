@@ -1,0 +1,10 @@
+# Text files use one consistent "end of line" style inside Git, whatever
+# computer they were edited on (Windows writes CRLF, Mac/Linux write LF).
+* text=auto eol=lf
+
+# Windows batch / PowerShell scripts expect Windows line endings.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files must never be changed.
+*.png binary
