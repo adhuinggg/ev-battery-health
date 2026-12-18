@@ -27,7 +27,7 @@ logs, and uses only the Python standard library.
 - **Robust to messy data** - flags glitchy readings with an iterative
   median-based outlier test; reads Excel CSVs (UTF-8 or Windows encoding,
   comma/semicolon/tab); rejects impossible values with line-numbered errors.
-- **Zero dependencies, well tested** - 65 unit and end-to-end tests, run by
+- **Zero dependencies, well tested** - 68 unit and end-to-end tests, run by
   CI on Windows, macOS and Linux with Python 3.10-3.13.
 
 ## Quick start
@@ -150,7 +150,7 @@ evbattery/
   chart.py      dependency-free SVG chart
   sample.py     generates the sample data in data/
   benchmark.py  accuracy benchmark on simulated batteries
-tests/          65 unit and end-to-end tests
+tests/          68 unit and end-to-end tests
 docs/           methodology and example chart
 ```
 

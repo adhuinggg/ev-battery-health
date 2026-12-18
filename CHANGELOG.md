@@ -26,6 +26,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - A parked car got a nonsense "worn out at N km" forecast.
 - Forecast vanished when noise made the last year look like improvement.
 - Chart year labels overlapped on long forecasts.
+- A glitchy first reading became "capacity when new" (health above 100 %).
+- Two readings gave no forecast; three to five gave a falsely certain range.
 
 ## [0.1.0] - 2026-12-19
 
