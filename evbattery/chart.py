@@ -34,12 +34,13 @@ def build_svg(readings: list[Reading], report: HealthReport) -> str:
 
     # ---- Decide what range of dates (x) and health % (y) the chart covers ----
     start = points[0][0]
-    end = report.date_at_threshold or points[-1][0]
-    end = max(end, points[-1][0])
+    future = [d for d in (report.date_at_threshold, report.date_range[1]) if d]
+    end = max([points[-1][0], *future])
     if end == start:
         end = date(start.year + 1, start.month, 1)
+    curve_end = report.model.health_at((end - start).days / 365.25)
     y_top = max(100.0, max(s for _, s in points)) + 1
-    y_bottom = min(report.threshold_percent, min(s for _, s in points)) - 2
+    y_bottom = min(report.threshold_percent, curve_end, min(s for _, s in points)) - 2
 
     # ---- Helpers that turn a date / percentage into pixel positions ----
     plot_w = WIDTH - LEFT - RIGHT
@@ -77,14 +78,31 @@ def build_svg(readings: list[Reading], report: HealthReport) -> str:
     parts.append(f'<text x="{LEFT + 6}" y="{ty - 6:.1f}" text-anchor="start" fill="#d9534f">'
                  f'worn-out line ({report.threshold_percent:.0f}%)</text>')
 
-    # ---- Predicted path from today to the threshold ----
-    if report.date_at_threshold and report.years_to_threshold:
-        x1, y1 = x_of(report.last_day), y_of(report.current_soh)
-        x2, y2 = x_of(report.date_at_threshold), ty
-        parts.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+    # ---- Likely range: a shaded band around the threshold line ----
+    early, late = report.date_range
+    if early and late:
+        x1, x2 = x_of(early), x_of(late)
+        parts.append(f'<rect x="{x1:.1f}" y="{ty - 10:.1f}" width="{max(x2 - x1, 2):.1f}" height="20" '
+                     f'fill="#f0ad4e" fill-opacity="0.35"><title>likely range: {early:%b %Y} - '
+                     f'{late:%b %Y}</title></rect>')
+
+    # ---- The fitted ageing curve: solid over the data, dotted into the future ----
+    def curve_points(d_from: date, d_to: date, steps: int = 60) -> str:
+        pts = []
+        for i in range(steps + 1):
+            d = d_from + (d_to - d_from) * i / steps
+            age = (d - start).days / 365.25
+            pts.append(f"{x_of(d):.1f},{y_of(report.model.health_at(age)):.1f}")
+        return " ".join(pts)
+
+    parts.append(f'<polyline points="{curve_points(start, report.last_day)}" fill="none" '
+                 f'stroke="#888" stroke-width="2"/>')
+    if report.last_day < end:
+        parts.append(f'<polyline points="{curve_points(report.last_day, end)}" fill="none" '
                      f'stroke="#888" stroke-width="2" stroke-dasharray="2 4"/>')
-        parts.append(f'<text x="{x2:.1f}" y="{y2 + 20:.1f}" text-anchor="end" fill="#555">'
-                     f'predicted: {report.date_at_threshold:%b %Y}</text>')
+    if report.date_at_threshold and report.years_to_threshold:
+        parts.append(f'<text x="{x_of(report.date_at_threshold):.1f}" y="{ty + 26:.1f}" '
+                     f'text-anchor="end" fill="#555">predicted: {report.date_at_threshold:%b %Y}</text>')
 
     # ---- The measured readings: a line joining them, plus a dot for each ----
     line = " ".join(f"{x_of(d):.1f},{y_of(s):.1f}" for d, s in points)
