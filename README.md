@@ -99,3 +99,7 @@ the battery at 100 % for long periods all speed up wear.
 | `make_sample_data.py`         | creates the practice file in `data/`               |
 | `data/sample_battery_log.csv` | 3 years of made-up readings to try the tool        |
 | `tests/`                      | automatic checks; run them with `py -m unittest`   |
+
+## License
+
+MIT - see [LICENSE](LICENSE).
