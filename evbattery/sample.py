@@ -4,7 +4,9 @@ sample.py - creates a practice battery log so you can try the tool.
 Run it with:
     py -m evbattery.sample
 
-It writes data/sample_battery_log.csv. A CSV ("comma-separated values") file
+It writes two files:
+    data/sample_battery_log.csv       - measured capacity once a month
+    data/sample_charging_sessions.csv - everyday charging sessions A CSV ("comma-separated values") file
 is just a text table: the first line holds the column names and every other
 line is one row. You can open it in Excel or Notepad.
 
@@ -27,6 +29,7 @@ OUTPUT_FILE = Path("data") / "sample_battery_log.csv"
 # One deliberately bad reading, as happens in real logs (a battery measured on a
 # freezing morning looks smaller than it is). The tool should spot and set it aside.
 GLITCH_MONTH = 14
+SESSIONS_FILE = Path("data") / "sample_charging_sessions.csv"
 # ---------------------------------------------------------------------------
 
 
@@ -44,7 +47,14 @@ def simulated_capacity(days_old: int, rng: random.Random) -> float:
     return round(RATED_CAPACITY_KWH * health_percent / 100, 2)
 
 
-def main() -> None:
+def true_capacity(days_old: int) -> float:
+    """The battery's real capacity (kWh) with no measurement noise."""
+    years = days_old / 365
+    return RATED_CAPACITY_KWH * (100 - 2.6 * math.sqrt(years) - 0.9 * years) / 100
+
+
+def write_capacity_log() -> None:
+    """One measured capacity per month (like a battery-health screen or OBD app)."""
     # A fixed "seed" makes the random numbers the same every run,
     # so everyone who runs this gets an identical file.
     rng = random.Random(42)
@@ -65,6 +75,38 @@ def main() -> None:
             writer.writerow([reading_date.isoformat(), max(odometer, 0), capacity])
 
     print(f"Wrote {MONTHS + 1} readings to {OUTPUT_FILE}")
+
+
+def write_charging_sessions() -> None:
+    """Two years of everyday charging, as a wallbox or charging app would record it.
+
+    The screen shows battery % rounded to whole numbers and some energy is
+    lost as heat, so each session alone is a rough guide - just like real life.
+    """
+    rng = random.Random(2024)
+    day, odometer, rows = START_DATE, 0.0, []
+    while day < START_DATE + timedelta(days=730):
+        gap = rng.randint(2, 6)                         # days since the last charge
+        day += timedelta(days=gap)
+        odometer += gap * rng.uniform(25, 60)
+        start = rng.uniform(8, 65)
+        end = 100.0 if rng.random() < 0.3 else rng.uniform(max(start + 5, 75), 92)
+        if rng.random() < 0.2:                          # a quick top-up
+            end = min(start + rng.uniform(5, 20), 100.0)
+        efficiency = rng.uniform(0.88, 0.92)            # varies with weather and charge speed
+        energy = true_capacity((day - START_DATE).days) * (end - start) / 100 / efficiency
+        rows.append([day.isoformat(), round(odometer), round(energy, 1), round(start), round(end)])
+
+    with SESSIONS_FILE.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["date", "odometer_km", "energy_kwh", "soc_start", "soc_end"])
+        writer.writerows(rows)
+    print(f"Wrote {len(rows)} charging sessions to {SESSIONS_FILE}")
+
+
+def main() -> None:
+    write_capacity_log()
+    write_charging_sessions()
 
 
 # This line means: only run main() when the file is run directly,

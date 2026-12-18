@@ -23,11 +23,16 @@ def parse_args(argv=None) -> argparse.Namespace:
         prog="ev-battery",
         description="Check how much an EV battery has worn out over time.",
     )
-    parser.add_argument("csv_file", help="battery log CSV with columns: date, odometer_km, capacity_kwh")
+    parser.add_argument("csv_file",
+                        help="battery log CSV: either date, odometer_km, capacity_kwh "
+                             "or a charging history: date, odometer_km, energy_kwh, soc_start, soc_end")
     parser.add_argument("--rated", type=float, default=None,
                         help="battery capacity when new, in kWh (default: the first reading)")
     parser.add_argument("--threshold", type=float, default=80.0,
                         help="health %% that counts as worn out (default: 80)")
+    parser.add_argument("--charger-efficiency", type=float, default=0.90,
+                        help="for charging histories: share of energy that reaches the battery "
+                             "(default: 0.90; DC fast charging is closer to 0.93)")
     parser.add_argument("--plot", action="store_true",
                         help="also save a chart to output/battery_health.svg")
     return parser.parse_args(argv)
@@ -92,7 +97,7 @@ def format_report(report) -> str:
 def main(argv=None) -> int:
     args = parse_args(argv)
     try:
-        readings = load_readings(args.csv_file)
+        readings = load_readings(args.csv_file, charger_efficiency=args.charger_efficiency)
         report = analyze(readings, rated_capacity_kwh=args.rated, threshold_percent=args.threshold)
     except BatteryDataError as error:
         # Show a clear message instead of a scary Python error screen.
