@@ -78,7 +78,8 @@ def solve_linear(matrix: list[list[float]], rhs: list[float]) -> list[float] | N
     n = len(rhs)
     m = [row[:] + [value] for row, value in zip(matrix, rhs, strict=True)]   # work on a copy
     for col in range(n):
-        pivot = max(range(col, n), key=lambda r: abs(m[r][col]))         # largest value = most stable
+        sizes = [abs(m[r][col]) for r in range(col, n)]
+        pivot = col + sizes.index(max(sizes))      # use the largest value: most accurate
         if abs(m[pivot][col]) < 1e-12:
             return None
         m[col], m[pivot] = m[pivot], m[col]
@@ -171,7 +172,7 @@ def find_outliers(ages: list[float], soh: list[float], cutoff: float = 3.5,
         sub_ages = [ages[i] for i in keep]
         sub_soh = [soh[i] for i in keep]
         scores = outlier_scores(sub_ages, sub_soh, fit_degradation(sub_ages, sub_soh))
-        worst = max(range(len(keep)), key=lambda i: scores[i])
+        worst = scores.index(max(scores))
         if scores[worst] <= cutoff:
             break
         removed.append(keep.pop(worst))

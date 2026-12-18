@@ -64,7 +64,7 @@ def tidy_numbers(value, places: int = 4):
         return round(value, places)
     if isinstance(value, dict):
         return {key: tidy_numbers(item, places) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, list | tuple):
         return [tidy_numbers(item, places) for item in value]
     return value
 
