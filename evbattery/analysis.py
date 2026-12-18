@@ -111,7 +111,7 @@ def analyze(
     # Wear usually slows as a battery ages, so the last year predicts the
     # future better than the whole history. Fall back if there is too little data.
     cutoff = last.day - timedelta(days=recent_days)
-    recent = [(a, s) for a, s, r in zip(ages, soh, readings) if r.day >= cutoff]
+    recent = [(a, s) for a, s, r in zip(ages, soh, readings, strict=True) if r.day >= cutoff]
     recent_rate = None
     if len(recent) >= 3:
         recent_rate = loss_rate([a for a, _ in recent], [s for _, s in recent])

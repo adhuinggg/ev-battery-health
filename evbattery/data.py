@@ -104,13 +104,13 @@ def read_table(path: str | Path, required: set[str]) -> list[tuple[int, dict[str
     # enumerate(..., start=2): line 1 is the header, so data starts on line 2
     for line_number, cells in enumerate(reader, start=2):
         if any(cell.strip() for cell in cells):
-            rows.append((line_number, dict(zip(header, cells))))
+            rows.append((line_number, dict(zip(header, cells, strict=False))))
     return rows
 
 
 def check_odometer_order(readings: list[Reading]) -> None:
     """An odometer only ever counts up, so a drop means a typo in the file."""
-    for earlier, later in zip(readings, readings[1:]):
+    for earlier, later in zip(readings, readings[1:], strict=False):
         if later.odometer_km < earlier.odometer_km:
             raise BatteryDataError(
                 f"Odometer goes backwards: {earlier.odometer_km:,.0f} km on {earlier.day} "
