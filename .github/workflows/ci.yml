@@ -8,6 +8,12 @@ on:
     branches: [main]
   pull_request:
 
+# If a newer commit is pushed while an older run is still waiting or running,
+# cancel the old one - only the latest code needs checking.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     # A "matrix" runs the same job on every combination below: 3 OS x 4 Pythons.
