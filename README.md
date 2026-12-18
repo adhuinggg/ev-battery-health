@@ -39,7 +39,7 @@ in any web browser.
 Open a terminal in this folder and run:
 
 ```powershell
-py main.py data/sample_battery_log.csv --rated 60 --plot
+py -m evbattery data/sample_battery_log.csv --rated 60 --plot
 ```
 
 On Mac or Linux, type `python3` instead of `py`.
@@ -63,7 +63,7 @@ better estimate; one per month is plenty.
 Then run:
 
 ```powershell
-py main.py my_battery_log.csv --rated 75
+py -m evbattery my_battery_log.csv --rated 75
 ```
 
 ### Options
@@ -91,14 +91,16 @@ the battery at 100 % for long periods all speed up wear.
 
 ## Project files
 
-| file                          | purpose                                            |
-|-------------------------------|----------------------------------------------------|
-| `main.py`                     | the command you run; prints the report             |
-| `battery_health.py`           | the calculations (loading data, health, prediction) |
-| `plot.py`                     | draws the chart as an SVG image                    |
-| `make_sample_data.py`         | creates the practice file in `data/`               |
-| `data/sample_battery_log.csv` | 3 years of made-up readings to try the tool        |
-| `tests/`                      | automatic checks; run them with `py -m unittest`   |
+| file                          | purpose                                              |
+|-------------------------------|------------------------------------------------------|
+| `evbattery/cli.py`            | the command you run; prints the report               |
+| `evbattery/data.py`           | reads and checks the CSV file                        |
+| `evbattery/analysis.py`       | the calculations (health, wear rate, prediction)     |
+| `evbattery/chart.py`          | draws the chart as an SVG image                      |
+| `evbattery/sample.py`         | creates the practice file in `data/`                 |
+| `data/sample_battery_log.csv` | 3 years of made-up readings to try the tool          |
+| `tests/`                      | automatic checks; run them with `py -m unittest`     |
+| `pyproject.toml`              | package settings; `pip install .` adds `ev-battery`  |
 
 ## License
 

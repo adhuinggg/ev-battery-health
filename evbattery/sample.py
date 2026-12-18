@@ -1,8 +1,8 @@
 """
-make_sample_data.py - creates a practice battery log so you can try the tool.
+sample.py - creates a practice battery log so you can try the tool.
 
 Run it with:
-    py make_sample_data.py
+    py -m evbattery.sample
 
 It writes data/sample_battery_log.csv. A CSV ("comma-separated values") file
 is just a text table: the first line holds the column names and every other

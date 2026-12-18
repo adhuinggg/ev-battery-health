@@ -1,5 +1,5 @@
 """
-plot.py - draws the battery health chart as an SVG image.
+chart.py - draws the battery health chart as an SVG image.
 
 SVG ("Scalable Vector Graphics") is a picture described in text: lines,
 circles and labels with coordinates. Any web browser can open it, so we
@@ -11,7 +11,8 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from battery_health import HealthReport, Reading, state_of_health
+from .analysis import HealthReport, state_of_health
+from .data import Reading
 
 # Size of the picture and of the empty margin around the plot area (pixels)
 WIDTH, HEIGHT = 800, 450

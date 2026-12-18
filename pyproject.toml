@@ -1,0 +1,44 @@
+# pyproject.toml - the project's "ID card" for Python tools.
+# It tells pip what the package is called, which Python it needs, and that
+# installing it should create a command named `ev-battery`.
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evbattery"
+dynamic = ["version"]
+description = "Track how much an electric vehicle battery has worn out, and forecast when it reaches end of life."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "adhuinggg" }]
+requires-python = ">=3.10"
+dependencies = []        # standard library only - nothing extra to install
+keywords = ["electric vehicle", "EV", "battery", "state of health", "degradation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://github.com/adhuinggg/ev-battery-health"
+
+[project.scripts]
+ev-battery = "evbattery.cli:main"
+
+[tool.setuptools]
+packages = ["evbattery"]
+
+[tool.setuptools.dynamic]
+version = { attr = "evbattery.__version__" }
+
+# Settings for "ruff", a tool that checks code style and finds common mistakes.
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

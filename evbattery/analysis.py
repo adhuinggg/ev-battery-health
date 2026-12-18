@@ -1,5 +1,5 @@
 """
-battery_health.py - the analysis "engine" of the EV Battery Health Tracker.
+analysis.py - the maths: how healthy is the battery, and how fast is it wearing?
 
 This file contains no printing or user interface; it only does calculations.
 Keeping the maths separate from the display makes it easy to test and reuse.
@@ -11,29 +11,14 @@ A brand-new battery is 100 %. Most people consider a battery "worn" around 80 %.
 
 from __future__ import annotations
 
-import csv
-import math
 import statistics
 from dataclasses import dataclass
 from datetime import date, timedelta
-from pathlib import Path
+
+from .data import BatteryDataError, Reading
 
 DAYS_PER_YEAR = 365.25
 MAX_FORECAST_YEARS = 100     # beyond this a prediction is meaningless (and dates overflow)
-
-
-# ---------------------------------------------------------------------------
-# 1. Data structures
-# ---------------------------------------------------------------------------
-# A "dataclass" is a simple container that bundles related values together,
-# like one row of a spreadsheet with named columns.
-
-@dataclass
-class Reading:
-    """One measurement from the battery log."""
-    day: date
-    odometer_km: float
-    capacity_kwh: float
 
 
 @dataclass
@@ -57,111 +42,7 @@ class HealthReport:
 
 
 # ---------------------------------------------------------------------------
-# 2. Loading data
-# ---------------------------------------------------------------------------
-
-class BatteryDataError(ValueError):
-    """Raised when the input file is missing columns or has bad values."""
-
-
-REQUIRED_COLUMNS = {"date", "odometer_km", "capacity_kwh"}
-
-
-def read_text(path: Path) -> str:
-    """Read a text file, coping with the encodings Excel commonly saves in.
-
-    "utf-8-sig" is modern UTF-8 (with or without Excel's invisible marker at
-    the start). "cp1252" is the older Windows encoding Excel often uses.
-    """
-    raw = path.read_bytes()
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return raw.decode("cp1252", errors="replace")
-
-
-def detect_delimiter(header_line: str) -> str:
-    """Guess which character separates the columns: comma, semicolon or tab.
-
-    In many countries Excel saves "CSV" files with semicolons because the
-    comma is used as the decimal point there.
-    """
-    try:
-        return csv.Sniffer().sniff(header_line, delimiters=",;\t").delimiter
-    except csv.Error:
-        return ","
-
-
-def parse_number(text: str | None, column: str, line_number: int) -> float:
-    """Turn text into a number, rejecting blanks, 'nan' and 'inf'."""
-    try:
-        value = float((text or "").strip())
-    except ValueError:
-        raise BatteryDataError(
-            f"Line {line_number}: {column} must be a number, got {text!r}") from None
-    if not math.isfinite(value):           # catches nan, inf and -inf
-        raise BatteryDataError(f"Line {line_number}: {column} must be a real number, got {text!r}")
-    return value
-
-
-def load_readings(path: str | Path) -> list[Reading]:
-    """Read a CSV battery log and return a list of Readings sorted by date.
-
-    The CSV must have the columns: date (YYYY-MM-DD), odometer_km, capacity_kwh.
-    Any problem is reported with the line number so it is easy to fix.
-    """
-    path = Path(path)
-    if not path.is_file():
-        raise BatteryDataError(f"File not found: {path}")
-
-    lines = read_text(path).splitlines()
-    if not lines:
-        raise BatteryDataError(f"{path} is empty")
-    reader = csv.reader(lines, delimiter=detect_delimiter(lines[0]))
-
-    # Header names are compared without spaces or capitals, so " Date" works too.
-    header = [name.strip().lower() for name in next(reader)]
-    missing = REQUIRED_COLUMNS - set(header)
-    if missing:
-        raise BatteryDataError(
-            f"{path} is missing column(s): {', '.join(sorted(missing))}. "
-            f"Expected: date, odometer_km, capacity_kwh"
-        )
-
-    readings: list[Reading] = []
-    # enumerate(..., start=2): line 1 is the header, so data starts on line 2
-    for line_number, cells in enumerate(reader, start=2):
-        if not any(cell.strip() for cell in cells):
-            continue                                         # skip blank lines
-        row = dict(zip(header, cells))                       # {"date": "...", ...}
-        try:
-            day = date.fromisoformat((row.get("date") or "").strip())
-        except ValueError:
-            raise BatteryDataError(
-                f"Line {line_number}: date must look like 2025-03-14, got {row.get('date')!r}"
-            ) from None
-        odometer = parse_number(row.get("odometer_km"), "odometer_km", line_number)
-        capacity = parse_number(row.get("capacity_kwh"), "capacity_kwh", line_number)
-        if odometer < 0:
-            raise BatteryDataError(f"Line {line_number}: odometer_km cannot be negative")
-        if capacity <= 0:
-            raise BatteryDataError(f"Line {line_number}: capacity_kwh must be above zero")
-        readings.append(Reading(day, odometer, capacity))
-
-    readings.sort(key=lambda r: r.day)                       # oldest first
-
-    # An odometer only ever counts up, so a drop means a typo in the file.
-    for earlier, later in zip(readings, readings[1:]):
-        if later.odometer_km < earlier.odometer_km:
-            raise BatteryDataError(
-                f"Odometer goes backwards: {earlier.odometer_km:,.0f} km on {earlier.day} "
-                f"but {later.odometer_km:,.0f} km on {later.day}. Please check the file."
-            )
-    return readings
-
-
-# ---------------------------------------------------------------------------
-# 3. Calculations
+# Calculations
 # ---------------------------------------------------------------------------
 
 def state_of_health(capacity_kwh: float, rated_capacity_kwh: float) -> float:

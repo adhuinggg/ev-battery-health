@@ -1,22 +1,26 @@
 """
-main.py - the command you run to get a battery health report.
+cli.py - the command-line interface: reads your options, prints the report.
 
-Examples (type these in a terminal, inside this folder):
-    py main.py data/sample_battery_log.csv --rated 60
-    py main.py my_log.csv --rated 75 --threshold 70
-    py main.py my_log.csv --rated 60 --plot          (also saves a chart)
-    py main.py --help                                (shows all options)
+Examples (type these in a terminal, inside the project folder):
+    py -m evbattery data/sample_battery_log.csv --rated 60
+    py -m evbattery my_log.csv --rated 75 --threshold 70
+    py -m evbattery my_log.csv --rated 60 --plot     (also saves a chart)
+    py -m evbattery --help                           (shows all options)
+
+After `pip install .` the same thing is available as the command `ev-battery`.
 """
 
 import argparse
 import sys
 
-from battery_health import BatteryDataError, analyze, load_readings
+from .analysis import analyze
+from .data import BatteryDataError, load_readings
 
 
 def parse_args(argv=None) -> argparse.Namespace:
     """Describe the options the program accepts, then read what the user typed."""
     parser = argparse.ArgumentParser(
+        prog="ev-battery",
         description="Check how much an EV battery has worn out over time.",
     )
     parser.add_argument("csv_file", help="battery log CSV with columns: date, odometer_km, capacity_kwh")
@@ -80,7 +84,7 @@ def main(argv=None) -> int:
     print(format_report(report))
 
     if args.plot:
-        from plot import save_chart          # imported only when a chart is wanted
+        from .chart import save_chart        # imported only when a chart is wanted
         path = save_chart(readings, report)
         print(f"\nChart saved to {path}  (open it in your web browser)")
     return 0      # 0 means "finished without errors" to the operating system

@@ -13,14 +13,8 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 
-from battery_health import (
-    BatteryDataError,
-    Reading,
-    analyze,
-    health_rating,
-    load_readings,
-    state_of_health,
-)
+from evbattery.analysis import analyze, health_rating, state_of_health
+from evbattery.data import BatteryDataError, Reading, load_readings
 
 
 def steady_fade(years: int, percent_per_year: float, rated: float = 60.0) -> list[Reading]:
