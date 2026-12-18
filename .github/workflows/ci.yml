@@ -47,4 +47,4 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ruff
       - name: Check for style problems and common mistakes
-        run: ruff check .
+        run: ruff check --output-format=github .
