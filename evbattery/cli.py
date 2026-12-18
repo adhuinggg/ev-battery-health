@@ -11,10 +11,16 @@ After `pip install .` the same thing is available as the command `ev-battery`.
 """
 
 import argparse
+import dataclasses
+import json
 import sys
+from datetime import date
 
-from .analysis import analyze
+from . import __version__
+from .analysis import HealthReport, analyze
 from .data import BatteryDataError, load_readings
+
+DEFAULT_CHART = "output/battery_health.svg"
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -33,9 +39,42 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--charger-efficiency", type=float, default=0.90,
                         help="for charging histories: share of energy that reaches the battery "
                              "(default: 0.90; DC fast charging is closer to 0.93)")
-    parser.add_argument("--plot", action="store_true",
-                        help="also save a chart to output/battery_health.svg")
+    parser.add_argument("--plot", nargs="?", const=DEFAULT_CHART, default=None, metavar="FILE",
+                        help=f"also save a chart (SVG image); default file: {DEFAULT_CHART}")
+    parser.add_argument("--json", action="store_true",
+                        help="print the results as JSON (for other programs) instead of a report")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser.parse_args(argv)
+
+
+def report_as_dict(report: HealthReport) -> dict:
+    """The report as plain dictionaries and lists, ready to turn into JSON."""
+    data = dataclasses.asdict(report)          # also converts the model and readings inside
+    data["model"]["formula"] = report.model.describe()
+    return tidy_numbers(data)
+
+
+def tidy_numbers(value, places: int = 4):
+    """Round every decimal number inside nested dicts/lists.
+
+    Computers store decimals in binary, so 92.8 can come out as
+    92.80000000000001. Rounding hides that noise.
+    """
+    if isinstance(value, float):
+        return round(value, places)
+    if isinstance(value, dict):
+        return {key: tidy_numbers(item, places) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [tidy_numbers(item, places) for item in value]
+    return value
+
+
+def to_json(report: HealthReport) -> str:
+    def convert(value):
+        if isinstance(value, date):            # JSON has no date type: use "2025-03-14" text
+            return value.isoformat()
+        raise TypeError(f"can't convert {type(value).__name__} to JSON")
+    return json.dumps(report_as_dict(report), indent=2, default=convert)
 
 
 def format_report(report) -> str:
@@ -104,12 +143,14 @@ def main(argv=None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
-    print(format_report(report))
+    print(to_json(report) if args.json else format_report(report))
 
     if args.plot:
         from .chart import save_chart        # imported only when a chart is wanted
-        path = save_chart(readings, report)
-        print(f"\nChart saved to {path}  (open it in your web browser)")
+        path = save_chart(readings, report, args.plot)
+        # With --json, messages go to "stderr" so the JSON output stays clean.
+        print(f"\nChart saved to {path}  (open it in your web browser)",
+              file=sys.stderr if args.json else sys.stdout)
     return 0      # 0 means "finished without errors" to the operating system
 
 
