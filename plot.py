@@ -60,8 +60,11 @@ def build_svg(readings: list[Reading], report: HealthReport) -> str:
         parts.append(f'<text x="{LEFT - 8}" y="{y + 4:.1f}" text-anchor="end">{level}%</text>')
         level += 5
 
-    # ---- x-axis labels: one per year ----
-    for year in range(start.year + 1, end.year + 1):
+    # ---- x-axis labels: one per year, or every 2/5/10 years if the span is long ----
+    span_years = end.year - start.year
+    step = next(s for s in (1, 2, 5, 10, 20, 50) if span_years / s <= 12)
+    first_label = (start.year // step + 1) * step
+    for year in range(first_label, end.year + 1, step):
         x = x_of(date(year, 1, 1))
         parts.append(f'<line x1="{x:.1f}" y1="{TOP}" x2="{x:.1f}" y2="{HEIGHT - BOTTOM}" stroke="#f0f0f0"/>')
         parts.append(f'<text x="{x:.1f}" y="{HEIGHT - BOTTOM + 20}" text-anchor="middle">{year}</text>')

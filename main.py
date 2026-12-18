@@ -56,7 +56,7 @@ def format_report(report) -> str:
     if report.years_to_threshold == 0:
         lines.append("    The battery is already at or below this level.")
     elif report.years_to_threshold is None:
-        lines.append("    No measurable wear yet, so no prediction can be made.")
+        lines.append("    Wear is too slow to predict a date (none measured, or over 100 years away).")
     else:
         lines.append(f"    About {report.years_to_threshold:.1f} more years "
                      f"(around {report.date_at_threshold:%B %Y})")

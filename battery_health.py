@@ -12,12 +12,14 @@ A brand-new battery is 100 %. Most people consider a battery "worn" around 80 %.
 from __future__ import annotations
 
 import csv
+import math
 import statistics
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
 DAYS_PER_YEAR = 365.25
+MAX_FORECAST_YEARS = 100     # beyond this a prediction is meaningless (and dates overflow)
 
 
 # ---------------------------------------------------------------------------
@@ -65,6 +67,43 @@ class BatteryDataError(ValueError):
 REQUIRED_COLUMNS = {"date", "odometer_km", "capacity_kwh"}
 
 
+def read_text(path: Path) -> str:
+    """Read a text file, coping with the encodings Excel commonly saves in.
+
+    "utf-8-sig" is modern UTF-8 (with or without Excel's invisible marker at
+    the start). "cp1252" is the older Windows encoding Excel often uses.
+    """
+    raw = path.read_bytes()
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
+def detect_delimiter(header_line: str) -> str:
+    """Guess which character separates the columns: comma, semicolon or tab.
+
+    In many countries Excel saves "CSV" files with semicolons because the
+    comma is used as the decimal point there.
+    """
+    try:
+        return csv.Sniffer().sniff(header_line, delimiters=",;\t").delimiter
+    except csv.Error:
+        return ","
+
+
+def parse_number(text: str | None, column: str, line_number: int) -> float:
+    """Turn text into a number, rejecting blanks, 'nan' and 'inf'."""
+    try:
+        value = float((text or "").strip())
+    except ValueError:
+        raise BatteryDataError(
+            f"Line {line_number}: {column} must be a number, got {text!r}") from None
+    if not math.isfinite(value):           # catches nan, inf and -inf
+        raise BatteryDataError(f"Line {line_number}: {column} must be a real number, got {text!r}")
+    return value
+
+
 def load_readings(path: str | Path) -> list[Reading]:
     """Read a CSV battery log and return a list of Readings sorted by date.
 
@@ -72,36 +111,52 @@ def load_readings(path: str | Path) -> list[Reading]:
     Any problem is reported with the line number so it is easy to fix.
     """
     path = Path(path)
-    if not path.exists():
+    if not path.is_file():
         raise BatteryDataError(f"File not found: {path}")
 
-    readings: list[Reading] = []
-    with path.open(newline="", encoding="utf-8-sig") as f:   # utf-8-sig copes with Excel files
-        reader = csv.DictReader(f)                           # each row becomes a dictionary
-        missing = REQUIRED_COLUMNS - set(reader.fieldnames or [])
-        if missing:
-            raise BatteryDataError(
-                f"{path} is missing column(s): {', '.join(sorted(missing))}. "
-                f"Expected: date, odometer_km, capacity_kwh"
-            )
+    lines = read_text(path).splitlines()
+    if not lines:
+        raise BatteryDataError(f"{path} is empty")
+    reader = csv.reader(lines, delimiter=detect_delimiter(lines[0]))
 
-        # enumerate(..., start=2): line 1 is the header, so data starts on line 2
-        for line_number, row in enumerate(reader, start=2):
-            if not any((value or "").strip() for value in row.values()):
-                continue                                     # skip blank lines
-            try:
-                reading = Reading(
-                    day=date.fromisoformat(row["date"].strip()),
-                    odometer_km=float(row["odometer_km"]),
-                    capacity_kwh=float(row["capacity_kwh"]),
-                )
-            except (ValueError, AttributeError) as error:
-                raise BatteryDataError(f"Line {line_number}: could not read {row} ({error})") from None
-            if reading.capacity_kwh <= 0:
-                raise BatteryDataError(f"Line {line_number}: capacity must be above zero")
-            readings.append(reading)
+    # Header names are compared without spaces or capitals, so " Date" works too.
+    header = [name.strip().lower() for name in next(reader)]
+    missing = REQUIRED_COLUMNS - set(header)
+    if missing:
+        raise BatteryDataError(
+            f"{path} is missing column(s): {', '.join(sorted(missing))}. "
+            f"Expected: date, odometer_km, capacity_kwh"
+        )
+
+    readings: list[Reading] = []
+    # enumerate(..., start=2): line 1 is the header, so data starts on line 2
+    for line_number, cells in enumerate(reader, start=2):
+        if not any(cell.strip() for cell in cells):
+            continue                                         # skip blank lines
+        row = dict(zip(header, cells))                       # {"date": "...", ...}
+        try:
+            day = date.fromisoformat((row.get("date") or "").strip())
+        except ValueError:
+            raise BatteryDataError(
+                f"Line {line_number}: date must look like 2025-03-14, got {row.get('date')!r}"
+            ) from None
+        odometer = parse_number(row.get("odometer_km"), "odometer_km", line_number)
+        capacity = parse_number(row.get("capacity_kwh"), "capacity_kwh", line_number)
+        if odometer < 0:
+            raise BatteryDataError(f"Line {line_number}: odometer_km cannot be negative")
+        if capacity <= 0:
+            raise BatteryDataError(f"Line {line_number}: capacity_kwh must be above zero")
+        readings.append(Reading(day, odometer, capacity))
 
     readings.sort(key=lambda r: r.day)                       # oldest first
+
+    # An odometer only ever counts up, so a drop means a typo in the file.
+    for earlier, later in zip(readings, readings[1:]):
+        if later.odometer_km < earlier.odometer_km:
+            raise BatteryDataError(
+                f"Odometer goes backwards: {earlier.odometer_km:,.0f} km on {earlier.day} "
+                f"but {later.odometer_km:,.0f} km on {later.day}. Please check the file."
+            )
     return readings
 
 
@@ -153,8 +208,12 @@ def analyze(
     """
     if len(readings) < 2:
         raise BatteryDataError("Need at least 2 readings to measure wear over time.")
+    if rated_capacity_kwh is not None and not rated_capacity_kwh > 0:
+        raise BatteryDataError(f"Rated capacity must be above zero, got {rated_capacity_kwh}")
+    if not 0 < threshold_percent < 100:
+        raise BatteryDataError(f"Threshold must be between 0 and 100 %, got {threshold_percent}")
 
-    rated = rated_capacity_kwh or readings[0].capacity_kwh
+    rated = rated_capacity_kwh if rated_capacity_kwh is not None else readings[0].capacity_kwh
     first, last = readings[0], readings[-1]
 
     # Health % and age in years for every reading
@@ -175,7 +234,9 @@ def analyze(
     recent_rate = None
     if len(recent) >= 3:
         recent_rate = loss_rate([a for a, _ in recent], [s for _, s in recent])
-    if recent_rate is None:
+    # If the last year looks flat or even "improving", that's measurement
+    # noise - batteries don't heal - so trust the long-term trend instead.
+    if recent_rate is None or recent_rate <= 0:
         recent_rate = overall_rate
 
     km_rate = loss_rate(kms, soh)
@@ -185,12 +246,12 @@ def analyze(
     years_left = date_at = km_at = None
     if current_soh <= threshold_percent:
         years_left, date_at = 0.0, last.day
-    elif recent_rate > 0:
+    elif recent_rate > 0 and (current_soh - threshold_percent) / recent_rate <= MAX_FORECAST_YEARS:
         years_left = (current_soh - threshold_percent) / recent_rate
         date_at = last.day + timedelta(days=round(years_left * DAYS_PER_YEAR))
         total_years = ages[-1]
-        if total_years > 0:
-            km_per_year = (last.odometer_km - first.odometer_km) / total_years
+        km_per_year = (last.odometer_km - first.odometer_km) / total_years if total_years else 0
+        if km_per_year > 0:                 # only if the car has actually been driven
             km_at = last.odometer_km + km_per_year * years_left
 
     return HealthReport(
