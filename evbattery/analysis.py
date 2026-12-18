@@ -20,6 +20,7 @@ from .model import DegradationModel, find_outliers, fit_degradation, forecast_ra
 
 DAYS_PER_YEAR = 365.25
 MAX_FORECAST_YEARS = 100     # beyond this a prediction is meaningless (and dates overflow)
+MIN_READINGS_FOR_RANGE = 6   # fewer points can't show how noisy the data is
 
 
 @dataclass
@@ -117,6 +118,11 @@ def analyze(
             readings = [readings[i] for i in keep]
             soh, ages, kms = [soh[i] for i in keep], [ages[i] for i in keep], [kms[i] for i in keep]
             last = readings[-1]
+            # If "capacity when new" came from the first reading and that reading
+            # was a glitch, take it from the first *good* reading instead.
+            if rated_capacity_kwh is None:
+                rated = readings[0].capacity_kwh
+                soh = [state_of_health(r.capacity_kwh, rated) for r in readings]
 
     # Single readings wobble, so "current health" is the median (middle value)
     # of the last 3 readings - one odd measurement can't throw it off.
@@ -159,8 +165,9 @@ def analyze(
         date_at = to_date(cross_age)
         if date_at is not None and cross_age is not None:
             years_left = max(cross_age - now, 0.0)
-            early, late = forecast_range(ages, soh, model, threshold_percent)
-            date_range = (to_date(early), to_date(late))
+            if len(readings) >= MIN_READINGS_FOR_RANGE:
+                early, late = forecast_range(ages, soh, model, threshold_percent)
+                date_range = (to_date(early), to_date(late))
             km_per_year = (last.odometer_km - first.odometer_km) / now if now else 0
             if km_per_year > 0:                 # only if the car has actually been driven
                 km_at = last.odometer_km + km_per_year * years_left

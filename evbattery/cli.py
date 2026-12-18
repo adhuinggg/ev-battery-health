@@ -126,6 +126,8 @@ def format_report(report) -> str:
             lines.append(f"    likely between {early:%b %Y} and {late:%b %Y}")
         elif early:
             lines.append(f"    not before about {early:%b %Y}")
+        else:
+            lines.append("    (add more readings - 6 or more - to see a likely range)")
         if report.km_at_threshold is not None:
             lines.append(f"    at roughly {report.km_at_threshold:,.0f} km on the odometer")
         lines.append("    (estimate assumes your driving and charging habits stay the same)")

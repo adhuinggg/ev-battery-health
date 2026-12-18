@@ -32,8 +32,10 @@ from dataclasses import dataclass
 
 MIN_SPREAD = 0.05     # smallest believable measurement scatter, in % points
 
-# Which shapes we try, as (uses sqrt term, uses linear term)
-SHAPES = [(True, True), (True, False), (False, True)]
+# Which shapes we try, as (uses sqrt term, uses linear term). When two fit
+# equally well (e.g. only 2 readings), the earlier one wins, so the straight
+# line - the more cautious forecast - comes before sqrt-only.
+SHAPES = [(True, True), (False, True), (True, False)]
 
 
 @dataclass(frozen=True)
@@ -105,7 +107,7 @@ def _fit_shape(ages: list[float], soh: list[float], use_sqrt: bool, use_linear: 
 
     rows = [features(t) for t in ages]
     k = len(rows[0])
-    if len(ages) <= k:                     # need more points than unknowns
+    if len(set(ages)) < k:                 # need at least as many dates as unknowns
         return None
     # "Normal equations": (X^T X) coef = X^T y
     xtx = [[sum(r[i] * r[j] for r in rows) for j in range(k)] for i in range(k)]

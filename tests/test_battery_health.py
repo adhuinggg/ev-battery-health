@@ -80,6 +80,28 @@ class AnalyzeTests(unittest.TestCase):
         expected = analyze(clean, rated_capacity_kwh=60).years_to_threshold
         self.assertAlmostEqual(report.years_to_threshold, expected, delta=0.05)
 
+    def test_glitchy_first_reading_is_not_used_as_new_capacity(self):
+        # Bug: with no --rated, a bad FIRST reading became "capacity when new",
+        # so health came out above 100 %.
+        readings = steady_fade(years=3, percent_per_year=2)
+        readings[0] = Reading(readings[0].day, 0, 54.0)          # should be 60
+        report = analyze(readings)
+        self.assertEqual(len(report.outliers), 1)
+        self.assertAlmostEqual(report.rated_capacity_kwh, 60, delta=0.2)
+        self.assertLess(report.current_soh, 100)
+
+    def test_two_readings_still_give_a_forecast(self):
+        # Bug: the curve model needed 3+ readings, so 2 gave no forecast at all.
+        report = analyze(steady_fade(years=1, percent_per_year=2.5)[::12], rated_capacity_kwh=60)
+        self.assertEqual(report.reading_count, 2)
+        self.assertAlmostEqual(report.years_to_threshold, 7.0, delta=0.1)
+
+    def test_no_falsely_certain_range_from_few_readings(self):
+        # Bug: with 3-5 readings the curve fits exactly, so the range collapsed
+        # to a single date ("between Dec 2029 and Dec 2029").
+        few = steady_fade(years=4, percent_per_year=2.5)[::12]          # 5 readings
+        self.assertEqual(analyze(few, rated_capacity_kwh=60).date_range, (None, None))
+
     def test_needs_two_readings(self):
         with self.assertRaises(BatteryDataError):
             analyze(steady_fade(years=0, percent_per_year=1))
