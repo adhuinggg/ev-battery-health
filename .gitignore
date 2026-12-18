@@ -1,0 +1,18 @@
+# Files Git should NOT save.
+
+# Python creates these cache folders automatically when it runs your code.
+__pycache__/
+*.pyc
+
+# Virtual environments (a private copy of Python + libraries for one project).
+.venv/
+venv/
+
+# Charts and reports the tool generates - you can always re-create them.
+output/
+
+# Editor / operating-system clutter.
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
